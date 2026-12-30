@@ -42,7 +42,15 @@ TELEGRAM_BOT_TOKEN="$(opt telegram_bot_token)"
 HA_URL="$(opt ha_url "http://supervisor/core")"
 HA_TOKEN="$(opt ha_token)"
 HERMES_MODEL="$(opt hermes_model)"
+LLM_BASE_URL="$(opt llm_base_url)"
+LLM_MODEL="$(opt llm_model)"
+LLM_API_KEY="$(opt llm_api_key)"
 LOG_LEVEL="$(opt log_level "info")"
+
+# The LLM model option is the default model for the gateway
+if [[ -z "${HERMES_MODEL}" && -n "${LLM_MODEL}" ]]; then
+    HERMES_MODEL="${LLM_MODEL}"
+fi
 
 if [[ -z "${TELEGRAM_BOT_TOKEN}" ]]; then
     echo "[hermes] ERROR: telegram_bot_token option is required" >&2
@@ -75,6 +83,26 @@ if [[ -n "${HERMES_MODEL}" ]]; then
 fi
 if [[ -n "${SUPERVISOR_TOKEN:-}" ]]; then
     export SUPERVISOR_TOKEN
+fi
+
+# Wire the custom LLM provider (Mezon) into the Hermes config and environment
+if [[ -n "${LLM_BASE_URL}" ]]; then
+    export LLM_BASE_URL
+fi
+if [[ -n "${LLM_MODEL}" ]]; then
+    export LLM_MODEL
+fi
+if [[ -n "${LLM_API_KEY}" ]]; then
+    export HERMES_CUSTOM_MEZON_LLM_API_KEY="${LLM_API_KEY}"
+fi
+if [[ -n "${LLM_BASE_URL}" && -n "${LLM_MODEL}" ]]; then
+    if command -v python >/dev/null 2>&1; then
+        python /merge_config.py || echo "[hermes] WARN: merge_config.py failed" >&2
+    elif command -v python3 >/dev/null 2>&1; then
+        python3 /merge_config.py || echo "[hermes] WARN: merge_config.py failed" >&2
+    else
+        echo "[hermes] WARN: no python interpreter found for merge_config.py" >&2
+    fi
 fi
 
 ALLOWED_USERS="$(opt_array_lines telegram_allowed_users | paste -sd, - || true)"

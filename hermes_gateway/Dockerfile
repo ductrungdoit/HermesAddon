@@ -18,6 +18,7 @@ RUN if command -v apt-get >/dev/null 2>&1; then \
     fi
 
 COPY run.sh /run.sh
+COPY merge_config.py /merge_config.py
 RUN chmod 0755 /run.sh
 
 ENTRYPOINT []
