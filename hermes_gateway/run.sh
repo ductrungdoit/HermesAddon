@@ -85,6 +85,31 @@ if [[ -n "${SUPERVISOR_TOKEN:-}" ]]; then
     export SUPERVISOR_TOKEN
 fi
 
+# --- hermes serve (native desktop app / Cloudflare Tunnel) ---
+HERMES_SERVE="$(opt hermes_serve)"
+if [[ -z "${HERMES_SERVE}" ]]; then
+    HERMES_SERVE="true"
+fi
+SERVE_HOST="$(opt serve_host "0.0.0.0")"
+SERVE_PORT="$(opt serve_port "9119")"
+DASHBOARD_PUBLIC_URL="$(opt dashboard_public_url)"
+DASHBOARD_BASIC_AUTH_USER="$(opt dashboard_basic_auth_user)"
+DASHBOARD_BASIC_AUTH_PASSWORD="$(opt dashboard_basic_auth_password)"
+TRUSTED_PROXIES="$(opt_array_lines trusted_proxies | paste -sd, - || true)"
+
+if [[ -n "${DASHBOARD_PUBLIC_URL}" ]]; then
+    export DASHBOARD_PUBLIC_URL
+fi
+if [[ -n "${DASHBOARD_BASIC_AUTH_USER}" ]]; then
+    export DASHBOARD_BASIC_AUTH_USER
+fi
+if [[ -n "${DASHBOARD_BASIC_AUTH_PASSWORD}" ]]; then
+    export DASHBOARD_BASIC_AUTH_PASSWORD
+fi
+if [[ -n "${TRUSTED_PROXIES}" ]]; then
+    export TRUSTED_PROXIES
+fi
+
 # Wire the custom LLM provider (Mezon) into the Hermes config and environment
 if [[ -n "${LLM_BASE_URL}" ]]; then
     export LLM_BASE_URL
@@ -95,7 +120,7 @@ fi
 if [[ -n "${LLM_API_KEY}" ]]; then
     export HERMES_CUSTOM_MEZON_LLM_API_KEY="${LLM_API_KEY}"
 fi
-if [[ -n "${LLM_BASE_URL}" && -n "${LLM_MODEL}" ]]; then
+if [[ -n "${LLM_BASE_URL}" || -n "${DASHBOARD_PUBLIC_URL}" || -n "${DASHBOARD_BASIC_AUTH_USER}" ]]; then
     if command -v python >/dev/null 2>&1; then
         python /merge_config.py || echo "[hermes] WARN: merge_config.py failed" >&2
     elif command -v python3 >/dev/null 2>&1; then
@@ -123,4 +148,15 @@ if ! command -v hermes >/dev/null 2>&1; then
 fi
 
 echo "[hermes] Starting Hermes Agent Gateway (log_level=${LOG_LEVEL})"
+
+SERVE_PID=""
+if [[ "${HERMES_SERVE}" == "true" ]]; then
+    echo "[hermes] Starting hermes serve on ${SERVE_HOST}:${SERVE_PORT}"
+    hermes serve --host "${SERVE_HOST}" --port "${SERVE_PORT}" --skip-build &
+    SERVE_PID=$!
+    trap 'if [[ -n "${SERVE_PID}" ]]; then kill "${SERVE_PID}" 2>/dev/null || true; fi' TERM INT
+else
+    echo "[hermes] hermes_serve disabled; gateway only"
+fi
+
 exec hermes gateway ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
