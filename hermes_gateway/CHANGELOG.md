@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0
+- `run.sh` pre-installs the `homeassistant` plugin (`hermes plugins install
+  homeassistant --yes-deps --enable`, 3 attempts) before starting `hermes serve`
+  and `hermes gateway`, so the two processes no longer race on the install lock.
+  Removes the startup warning "another Hermes process is still installing
+  plugins, so the 'homeassistant' plugin was not installed now".
+- After a successful pre-install, `run.sh` deletes the stale warning entry for
+  `homeassistant` from `${HERMES_HOME}/cache/left-core-notices.jsonl` so the
+  notice is not replayed on the next chat turn.
+
 ## 1.2.0
 - Added `hermes_serve` (default `true`): `run.sh` starts `hermes serve --host
   <serve_host> --port <serve_port> --skip-build` alongside `hermes

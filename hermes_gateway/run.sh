@@ -149,6 +149,57 @@ fi
 
 echo "[hermes] Starting Hermes Agent Gateway (log_level=${LOG_LEVEL})"
 
+# `hermes serve` and `hermes gateway` both run the left-core plugin migration on
+# startup. Started together they race on the shared install lock: the first one
+# installs the plugin, the other gives up and reports "another Hermes process is
+# still installing plugins, so the 'homeassistant' plugin was not installed now".
+# Install it once, alone, before either process starts.
+preinstall_plugins() {
+    local name="homeassistant"
+    if [[ -d "${HERMES_HOME}/plugins/${name}" ]]; then
+        echo "[hermes] Plugin ${name} already installed"
+        return 0
+    fi
+    local log="/tmp/plugin-${name}-install.log"
+    local attempt
+    for attempt in 1 2; do
+        echo "[hermes] Installing plugin ${name} (attempt ${attempt})"
+        if timeout 240 hermes plugins install "${name}" --yes-deps --enable >"${log}" 2>&1; then
+            echo "[hermes] Plugin ${name} installed"
+            return 0
+        fi
+        if [[ -d "${HERMES_HOME}/plugins/${name}" ]]; then
+            echo "[hermes] Plugin ${name} present after attempt ${attempt}"
+            return 0
+        fi
+        echo "[hermes] WARN: plugin ${name} install attempt ${attempt} failed" >&2
+        tail -n 5 "${log}" >&2 || true
+        if grep -q "unrecognized arguments\|invalid choice" "${log}" 2>/dev/null; then
+            echo "[hermes] WARN: this hermes build has no 'plugins install --yes-deps'; skipping pre-install" >&2
+            return 0
+        fi
+        sleep 5
+    done
+    echo "[hermes] WARN: could not pre-install plugin ${name}; the gateway will retry on its own" >&2
+    return 0
+}
+
+preinstall_plugins
+
+# Drop stale kept notices about the plugin we just guaranteed (they would
+# otherwise be claimed again on the next chat turn and re-shown as a warning).
+clear_stale_plugin_notice() {
+    local name="homeassistant"
+    local notice_file="${HERMES_HOME}/cache/left-core-notices.jsonl"
+    if [[ -d "${HERMES_HOME}/plugins/${name}" && -f "${notice_file}" ]]; then
+        grep -v "${name}" "${notice_file}" > "${notice_file}.tmp" 2>/dev/null || true
+        mv -f "${notice_file}.tmp" "${notice_file}" 2>/dev/null || true
+        echo "[hermes] Cleared stale plugin notices for ${name}"
+    fi
+}
+
+clear_stale_plugin_notice
+
 SERVE_PID=""
 if [[ "${HERMES_SERVE}" == "true" ]]; then
     echo "[hermes] Starting hermes serve on ${SERVE_HOST}:${SERVE_PORT}"
